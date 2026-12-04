@@ -7,7 +7,7 @@
 .frontier .eyebrow{color:#ffd39e}.frontier .eyebrow:before{background:#ffd39e}.frontier p{color:#fff1d9;text-shadow:0 2px 6px #191010}.frontier .next{background:#24191aeb;border-color:#a47a67}
 .frontier-art{position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover}.frontier:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#130e11f5 0%,#1b1115dc 21%,#1a1115a3 42%,transparent 80%),linear-gradient(0deg,#140f13 0%,transparent 35%)}
 .frontier-effects{position:absolute;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
-.frontier-effects canvas{position:absolute;top:0;left:0;opacity:.72}
+.frontier-effects canvas{position:absolute;top:0;left:0;opacity:.85}
 .frontier:before{z-index:0}
 .frontier h2{color:#fff4dc;font-family:Georgia,serif;font-weight:400;letter-spacing:-.078em;font-size:clamp(3.75rem,8vw,9rem)}.frontier .copy{max-width:680px}.frontier .note{color:#e9c5ab}
 @media(max-width:680px){.frontier:before{background:linear-gradient(0deg,#130e11 3%,#130e11d9 35%,transparent 72%)}.frontier{align-items:flex-end}}
@@ -117,20 +117,56 @@ for(let i=0;i<dust.length;i+=(small?2:1)){const [a,b,k,w,j]=dust[i],z=((k+(1-p)*
 }
 // Occlusion traced in the portrait's image coordinates (720 × 405).
 const silhouette=new Path2D('M422 416 Q419 379 426 336 L424 295 Q425 271 428 256 Q426 238 432 221 Q435 206 450 198 L471 191 Q478 180 480 163 Q471 155 477 145 Q468 129 472 114 Q466 101 475 89 Q472 67 485 53 Q495 44 509 40 Q519 33 533 36 Q549 34 560 44 Q576 51 581 69 Q586 84 581 95 Q589 111 583 126 Q590 139 581 153 Q574 164 571 181 L597 205 Q613 215 613 244 L618 291 Q622 321 619 349 L629 416 Z');
+const ease=(a,b,v)=>{const u=clamp((v-a)/(b-a),0,1);return u*u*(3-2*u);};
 function frontierFrame(){
   if(!fx)return;
   const offset=scrollY-sceneTop;
   if(offset<=-H||offset>=sceneHeight)return;
   out.style.transform='translate3d(0,'+offset+'px,0)';
-  const enter=clamp(1+offset/H,0,1),smooth=enter*enter*(3-2*enter);
+  const enter=clamp(1+offset/H,0,1);
+  // One particle field crosses the seam in the same viewport coordinates.
+  // The eased camera move takes it up-left, smaller and dimmer, into the valley.
+  const depth=ease(.10,1,enter), small=low.matches;
+  const cx=W*(small?.60:.67)+mx*16,cy=H*(small?.31:.39)+my*13;
+  const farX=W*(small?.30:.49),farY=H*(small?.24:.30);
+  const x=mix(cx,farX,depth),y=mix(cy,farY,depth);
+  const scale=mix(1,.70,depth);
   fx.clearRect(0,0,W,H);
-  fx.drawImage(c,-W*(low.matches?.28:.09)*smooth,-H*.04*smooth,W,H);
+  fx.save();
+  fx.globalAlpha=mix(1,.84,depth);
+  fx.translate(x,y);
+  fx.transform(scale,.14*depth,.23*depth,scale,0,0);
+  fx.drawImage(c,-cx,-cy,W,H);
+  fx.restore();
+
+  // Smaller bubbles keep drifting along the same diagonal beyond the cluster.
+  const drift=paused||reduce.matches?0:last;
+  const trail=Math.min(W,H)*(small?.26:.27);
+  for(let i=0;i<dust.length;i+=(small?4:3)){
+    const [a,b,k,w,j]=dust[i],u=(k+drift*(.037+.034*a))%1;
+    const spread=(b-.5)*trail*(.51-.30*u);
+    const tx=x-u*trail+spread*.27,ty=y-u*trail*.52+spread;
+    const radius=(.70+j*j*2.7)*(1-.70*u);
+    fx.globalAlpha=depth*.43*(.5+.5*w)*Math.sin(Math.PI*u)*(1-.52*u);
+    fx.drawImage(sprite,tx-radius,ty-radius,radius*2,radius*2);
+  }
+  fx.globalAlpha=1;
   const localSize=Math.max(W/720,sceneHeight/405);
-  const px=(W-720*localSize)*(low.matches?.73:.68),py=(sceneHeight-405*localSize)*(low.matches?.50:.47)-offset;
+  const px=(W-720*localSize)*(small?.73:.68),py=(sceneHeight-405*localSize)*(small?.50:.47)-offset;
   fx.save();
   fx.globalCompositeOperation='destination-out';
+  // Feather only the area around the coat and hair, including on tight crops.
   fx.translate(px,py);
   fx.scale(localSize,localSize);
+  fx.fillStyle='#000';
+  fx.strokeStyle='#000';
+  fx.lineJoin='round';
+  for(const [width,alpha] of [[48,.16],[40,.30],[34,.50],[28,1]]){
+    fx.lineWidth=width;
+    fx.globalAlpha=alpha;
+    fx.stroke(silhouette);
+  }
+  fx.globalAlpha=1;
   fx.fill(silhouette);
   fx.restore();
 }
